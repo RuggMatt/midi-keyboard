@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIDI Typewriter 🎹</title>
+<style>
+  :root {
+    --bg: #14121f;
+    --panel: #1f1c30;
+    --panel-2: #2a2640;
+    --text: #f2effa;
+    --muted: #a39dbd;
+    --accent: #ff6fb5;
+    --accent-2: #7cf3d0;
+    --warn: #ffcc66;
+    --white-key: #fbfaff;
+    --black-key: #1a1826;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 20% -10%, #3a2560 0%, transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, #1d4a5a 0%, transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 40px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.5px; }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--muted); font-size: 14px; }
+  .status {
+    margin-left: auto; display: flex; align-items: center; gap: 8px;
+    background: var(--panel); padding: 7px 12px; border-radius: 999px; font-size: 13px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #666; flex: none; }
+  .dot.on { background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
+  .dot.wait { background: var(--warn); }
+  .dot.off { background: #ff5c6c; }
+
+  .banner {
+    display: none; background: #3b2a12; border: 1px solid #7a5520; color: #ffe2ad;
+    padding: 12px 16px; border-radius: 12px; margin-bottom: 16px;
+  }
+  .banner.show { display: block; }
+  .banner b { color: #fff; }
+  .banner button { margin-left: 8px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    background: var(--panel); border-radius: 14px; padding: 12px 16px; margin-bottom: 14px;
+  }
+  .controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  select, button {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid #3d3860; border-radius: 9px; padding: 7px 12px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a0f1f; font-weight: 600; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+  .layout-desc { color: var(--muted); font-size: 13px; flex-basis: 100%; margin-top: -2px; }
+
+  .editor { position: relative; margin-bottom: 14px; }
+  textarea {
+    width: 100%; min-height: 190px; resize: vertical;
+    background: #0e0c17; color: var(--text); border: 1px solid #3d3860; border-radius: 14px;
+    padding: 16px 18px; font: 22px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .editor-bar { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  .editor-bar .count { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .last {
+    display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px;
+  }
+  .last b { color: var(--text); font-size: 18px; min-width: 1.5em; text-align: center;
+    background: var(--panel-2); border-radius: 8px; padding: 2px 8px; }
+
+  .piano-wrap {
+    background: var(--panel); border-radius: 14px; padding: 14px 14px 10px; overflow-x: auto;
+  }
+  .piano-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
+  .piano {
+    position: relative; height: 210px; min-width: 1050px; display: flex; user-select: none;
+    touch-action: manipulation;
+  }
+  .key { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .key.white {
+    flex: 1 1 0; background: var(--white-key); color: #231f33;
+    border: 1px solid #c9c4dc; border-radius: 0 0 7px 7px; margin-right: -1px;
+    padding-bottom: 8px; z-index: 1;
+    transition: background .08s, transform .08s;
+  }
+  .key.black {
+    position: absolute; top: 0; height: 60%; background: var(--black-key); color: #fff;
+    border-radius: 0 0 6px 6px; z-index: 2; padding-bottom: 7px;
+    box-shadow: inset 0 -4px 0 #000, 0 2px 4px rgba(0,0,0,.5);
+    transition: background .08s;
+  }
+  .key .ch { font-size: 18px; font-weight: 700; line-height: 1; pointer-events: none; }
+  .key.black .ch { font-size: 15px; }
+  .key .ch.special { font-size: 11px; font-weight: 700; letter-spacing: .3px;
+    background: var(--accent-2); color: #08251d; padding: 3px 4px; border-radius: 5px; }
+  .key .ch.emoji { font-size: 19px; font-weight: 400; }
+  .key.black .ch.emoji { font-size: 15px; }
+  .key .oct { font-size: 9px; color: #9a94b3; margin-top: 4px; pointer-events: none; }
+  .key.white.down { background: #ffd1ea; transform: translateY(2px); }
+  .key.black.down { background: var(--accent); }
+  .key.flash::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    box-shadow: 0 0 18px 4px var(--accent); pointer-events: none; animation: fade .35s forwards;
+  }
+  @keyframes fade { to { opacity: 0; } }
+
+  .hint { color: var(--muted); font-size: 13px; margin-top: 14px; }
+  .hint kbd { background: var(--panel-2); border-radius: 5px; padding: 1px 6px; font-size: 12px; color: var(--text); }
+  footer { margin-top: 20px; color: #6f6990; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MIDI <span>Typewriter</span> 🎹</h1>
+    <div class="tag">Plug in a MIDI keyboard. Play to type.</div>
+    <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Starting…</span></div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="controls">
+    <label>Layout
+      <select id="layoutSelect"></select>
+    </label>
+    <button id="shuffleBtn" title="Make a new random layout">🔀 Reshuffle</button>
+    <label title="Hold the sustain pedal or hit a key hard for CAPITAL letters">
+      <input type="checkbox" id="capsLoud" checked> Hit hard or hold pedal for CAPS
+    </label>
+    <label><input type="checkbox" id="soundOn" checked> Sound</label>
+    <label>Device
+      <select id="deviceSelect"><option value="all">All inputs</option></select>
+    </label>
+    <div class="layout-desc" id="layoutDesc"></div>
+  </div>
+
+  <div class="editor">
+    <textarea id="out" placeholder="Play some keys… your masterpiece appears here." spellcheck="false"></textarea>
+    <div class="editor-bar">
+      <button id="copyBtn">📋 Copy</button>
+      <button id="clearBtn">🧹 Clear</button>
+      <span class="last">Last key: <b id="lastKey">–</b> <span id="lastNote"></span></span>
+      <span class="count" id="count">0 characters</span>
+    </div>
+  </div>
+
+  <div class="piano-wrap">
+    <div class="piano-head">
+      <span>Key map (C2 to C7, 61 keys). Notes outside this range fold back in by octave. You can click keys too.</span>
+      <span id="capsIndicator"></span>
+    </div>
+    <div class="piano" id="piano"></div>
+  </div>
+
+  <div class="hint">
+    Special keys: <kbd>SPACE</kbd> <kbd>⌫ DEL</kbd> <kbd>↵ ENTER</kbd>.
+    Velocity 0 note-ons are treated as note-offs. Your layout choice and random shuffle are remembered in this browser.
+  </div>
+  <footer>Works in Chrome, Edge and Opera on desktop (Web MIDI API). Single file, no build step.</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Constants ----------
+  const LOW = 36;   // C2
+  const HIGH = 96;  // C7
+  const COUNT = HIGH - LOW + 1; // 61
+  const BLACK_PCS = new Set([1, 3, 6, 8, 10]);
+  const NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  const isBlack = n => BLACK_PCS.has(n % 12);
+  const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+
+  const SPACE = "{SPACE}", BKSP = "{BKSP}", ENTER = "{ENTER}";
+  const SPECIAL_LABEL = { [SPACE]: "SPACE", [BKSP]: "⌫ DEL", [ENTER]: "↵ ENT" };
+
+  const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
+  const DIGITS = "0123456789".split("");
+  const PUNCT = [".", ",", "!", "?", "'", "-", ":"];
+  const EMOJI = ["😂","😍","🔥","🎹","🎉","👍","🙈","💀","🤖","🌈","🍕","🐸","✨","🚀","💖"];
+  const EMOJI_PARTY = [
+    "😀","😂","🥹","😍","😎","🤩","🥳","😴","🤯","😱","🤠","🥸","😈","👻","💀","🤖",
+    "👽","🙈","🐶","🐱","🐸","🦄","🐙","🦖","🐝","🦋","🌈","🔥","⭐","✨","⚡","❄️",
+    "🌊","🍕","🍔","🌮","🍩","🍓","🍉","🧀","☕","🎹","🎸","🥁","🎺","🎉","🎈","🎁",
+    "🏆","🚀","🛸","💎","💖","💔","👍","👋","🙏","💯"
+  ];
+
+  const whiteNotes = [], blackNotes = [];
+  for (let n = LOW; n <= HIGH; n++) (isBlack(n) ? blackNotes : whiteNotes).push(n);
+  // 36 white keys, 25 black keys
+
+  // Standard set of 61 tokens: 26 letters + 7 punct + 3 specials = 36 (white); 10 digits + 15 emoji = 25 (black)
+  const STD_WHITE_EXTRAS = [...PUNCT, SPACE, ENTER, BKSP];
+  const STD_BLACK = [...DIGITS, ...EMOJI];
+
+  function assign(whites, blacks) {
+    const map = {};
+    whiteNotes.forEach((n, i) => map[n] = whites[i]);
+    blackNotes.forEach((n, i) => map[n] = blacks[i]);
+    return map;
+  }
+
+  // Seeded RNG so a shuffle can be remembered
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(arr, rng) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  // Put items outward from a center index: center, center+1, center-1, center+2 ...
+  function centerOut(items, length, centerIdx, filler) {
+    const slots = new Array(length).fill(undefined);
+    const order = [centerIdx];
+    for (let d = 1; order.length < length; d++) {
+      if (centerIdx + d < length) order.push(centerIdx + d);
+      if (centerIdx - d >= 0) order.push(centerIdx - d);
+    }
+    items.forEach((it, i) => slots[order[i]] = it);
+    let f = 0;
+    return slots.map(s => s === undefined ? filler[f++] : s);
+  }
+
+  let seed = Number(localStorage.getItem("midiType.seed")) || (Math.random() * 2 ** 31) | 0;
+
+  const LAYOUTS = {
+    random: {
+      name: "🎲 Random shuffle",
+      desc: "Every key is a surprise. Hit Reshuffle for a new arrangement.",
+      build: () => {
+        const all = shuffle([...LETTERS, ...STD_WHITE_EXTRAS, ...STD_BLACK], mulberry32(seed));
+        return assign(all.slice(0, 36), all.slice(36));
+      }
+    },
+    alpha: {
+      name: "🔤 Alphabetical",
+      desc: "White keys run a to z from the left, then punctuation and the special keys. Black keys are numbers and emoji.",
+      build: () => assign([...LETTERS, ...STD_WHITE_EXTRAS], STD_BLACK)
+    },
+    easy: {
+      name: "🎯 Easy typer",
+      desc: "Space is middle C with delete just left of it. The most common letters sit closest to it on the white keys, rarer ones further out.",
+      build: () => {
+        const freq = "taoinshrdlcumwfgypbvkjxqz".split("");
+        const middleCIdx = whiteNotes.indexOf(60);
+        // centerOut fills middle C, then right, then left... so "e" lands right of space and delete left of it
+        const whites = centerOut([SPACE, "e", BKSP, ...freq, ".", ",", ENTER, "?", "!", "'", "-", ":"],
+                                 whiteNotes.length, middleCIdx, []);
+        const blacks = centerOut([...EMOJI.slice(0, 5), ...DIGITS, ...EMOJI.slice(5)],
+                                 blackNotes.length, blackNotes.indexOf(61), []);
+        return assign(whites, blacks);
+      }
+    },
+    qwerty: {
+      name: "⌨️ QWERTY piano",
+      desc: "White keys follow the QWERTY rows left to right. Black keys are numbers and emoji.",
+      build: () => assign([..."qwertyuiopasdfghjklzxcvbnm".split(""), ...STD_WHITE_EXTRAS], STD_BLACK)
+    },
+    emoji: {
+      name: "🥳 Emoji party",
+      desc: "Nothing but emoji, plus space, delete and enter around middle C.",
+      build: () => {
+        const map = {};
+        let e = 0;
+        for (let n = LOW; n <= HIGH; n++) {
+          if (n === 60) map[n] = SPACE;
+          else if (n === 62) map[n] = ENTER;
+          else if (n === 59) map[n] = BKSP;
+          else map[n] = EMOJI_PARTY[e++ % EMOJI_PARTY.length];
+        }
+        return map;
+      }
+    },
+    chaos: {
+      name: "🌪️ Chaos mode",
+      desc: "Random layout that reshuffles after EVERY key you press. Good luck.",
+      chaos: true,
+      build: () => LAYOUTS.random.build()
+    }
+  };
+
+  // ---------- State ----------
+  let layoutId = localStorage.getItem("midiType.layout");
+  if (!LAYOUTS[layoutId]) layoutId = "random";
+  let keymap = {};
+  let sustain = false;
+  const held = new Set();
+
+  // ---------- DOM ----------
+  const $ = id => document.getElementById(id);
+  const out = $("out"), piano = $("piano"), layoutSelect = $("layoutSelect"), deviceSelect = $("deviceSelect");
+  const keyEls = {};
+
+  for (const [id, l] of Object.entries(LAYOUTS)) {
+    const o = document.createElement("option");
+    o.value = id; o.textContent = l.name;
+    layoutSelect.appendChild(o);
+  }
+  layoutSelect.value = layoutId;
+
+  function buildPiano() {
+    piano.innerHTML = "";
+    const whiteCount = whiteNotes.length;
+    let wi = 0;
+    for (let n = LOW; n <= HIGH; n++) {
+      const el = document.createElement("div");
+      el.dataset.note = n;
+      el.title = noteName(n);
+      if (isBlack(n)) {
+        el.className = "key black";
+        const w = 100 / whiteCount;
+        el.style.width = (w * 0.62) + "%";
+        el.style.left = (wi * w - w * 0.31) + "%";
+      } else {
+        el.className = "key white";
+        wi++;
+      }
+      el.innerHTML = `<span class="ch"></span>${n % 12 === 0 ? `<span class="oct">${noteName(n)}</span>` : ""}`;
+      piano.appendChild(el);
+      keyEls[n] = el;
+    }
+  }
+
+  const isEmoji = s => /\p{Extended_Pictographic}/u.test(s);
+
+  function renderLabels() {
+    for (let n = LOW; n <= HIGH; n++) {
+      const tok = keymap[n];
+      const span = keyEls[n].querySelector(".ch");
+      span.className = "ch";
+      if (SPECIAL_LABEL[tok]) { span.textContent = SPECIAL_LABEL[tok]; span.classList.add("special"); }
+      else {
+        span.textContent = tok ?? "";
+        if (tok && isEmoji(tok)) span.classList.add("emoji");
+      }
+      keyEls[n].title = `${noteName(n)} → ${SPECIAL_LABEL[tok] || tok}`;
+    }
+  }
+
+  function applyLayout() {
+    const l = LAYOUTS[layoutId];
+    keymap = l.build();
+    $("layoutDesc").textContent = l.desc;
+    $("shuffleBtn").style.display = (layoutId === "random" || layoutId === "chaos") ? "" : "none";
+    renderLabels();
+  }
+
+  function reshuffle() {
+    seed = (Math.random() * 2 ** 31) | 0;
+    localStorage.setItem("midiType.seed", seed);
+    applyLayout();
+  }
+
+  // ---------- Typing ----------
+  function fold(note) {
+    while (note < LOW) note += 12;
+    while (note > HIGH) note -= 12;
+    return note;
+  }
+
+  function deleteBack() {
+    const s = out.selectionStart, e = out.selectionEnd, v = out.value;
+    if (s !== e) { setText(v.slice(0, s) + v.slice(e), s); return; }
+    if (s === 0) return;
+    const before = v.slice(0, s);
+    let cut = 1;
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const segs = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(before)];
+      cut = segs[segs.length - 1].segment.length;
+    } else {
+      const cps = Array.from(before);
+      cut = cps[cps.length - 1].length;
+    }
+    setText(before.slice(0, s - cut) + v.slice(s), s - cut);
+  }
+
+  function insert(text) {
+    const s = out.selectionStart, e = out.selectionEnd, v = out.value;
+    setText(v.slice(0, s) + text + v.slice(e), s + text.length);
+  }
+
+  function setText(value, caret) {
+    out.value = value;
+    out.selectionStart = out.selectionEnd = caret;
+    out.scrollTop = out.scrollHeight;
+    updateCount();
+  }
+
+  function updateCount() {
+    const n = typeof Intl !== "undefined" && Intl.Segmenter
+      ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(out.value)].length
+      : Array.from(out.value).length;
+    $("count").textContent = `${n} character${n === 1 ? "" : "s"}`;
+  }
+
+  function capsActive(velocity) {
+    return $("capsLoud").checked && (sustain || velocity >= 112);
+  }
+
+  function updateCapsIndicator() {
+    $("capsIndicator").textContent = $("capsLoud").checked && sustain ? "🔠 CAPS (pedal held)" : "";
+  }
+
+  function noteOn(rawNote, velocity) {
+    const note = fold(rawNote);
+    const tok = keymap[note];
+    held.add(note);
+    const el = keyEls[note];
+    el.classList.add("down");
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    playTone(rawNote, velocity);
+
+    let shown = tok;
+    if (tok === SPACE) insert(" ");
+    else if (tok === ENTER) insert("\n");
+    else if (tok === BKSP) deleteBack();
+    else if (tok) {
+      shown = capsActive(velocity) ? tok.toUpperCase() : tok;
+      insert(shown);
+    }
+    $("lastKey").textContent = SPECIAL_LABEL[tok] || shown || "–";
+    $("lastNote").textContent = `${noteName(rawNote)} · velocity ${velocity}`;
+
+    if (LAYOUTS[layoutId].chaos) {
+      seed = (Math.random() * 2 ** 31) | 0;
+      keymap = LAYOUTS[layoutId].build();
+      renderLabels();
+    }
+  }
+
+  function noteOff(rawNote) {
+    const note = fold(rawNote);
+    held.delete(note);
+    keyEls[note]?.classList.remove("down");
+  }
+
+  // ---------- Sound ----------
+  let audio = null;
+  function playTone(note, velocity) {
+    if (!$("soundOn").checked) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      const t = audio.currentTime;
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
+      const peak = 0.05 + 0.2 * (velocity / 127);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t); osc.stop(t + 0.65);
+    } catch (_) { /* audio is optional */ }
+  }
+
+  // ---------- MIDI ----------
+  let midi = null;
+
+  function setStatus(kind, text) {
+    $("statusDot").className = "dot " + kind;
+    $("statusText").textContent = text;
+  }
+
+  function showBanner(html) {
+    const b = $("banner");
+    b.innerHTML = html;
+    b.classList.add("show");
+  }
+
+  function onMIDIMessage(ev) {
+    const sel = deviceSelect.value;
+    if (sel !== "all" && ev.currentTarget && ev.currentTarget.id !== sel) return;
+    const [status, d1, d2] = ev.data;
+    const cmd = status & 0xf0;
+    if (cmd === 0x90 && d2 > 0) noteOn(d1, d2);
+    else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
+    else if (cmd === 0xb0 && d1 === 64) { sustain = d2 >= 64; updateCapsIndicator(); }
+  }
+
+  function refreshInputs() {
+    const prev = deviceSelect.value;
+    deviceSelect.innerHTML = '<option value="all">All inputs</option>';
+    const inputs = [...midi.inputs.values()];
+    for (const input of inputs) {
+      input.onmidimessage = onMIDIMessage;
+      const o = document.createElement("option");
+      o.value = input.id;
+      o.textContent = input.name || "MIDI input";
+      deviceSelect.appendChild(o);
+    }
+    deviceSelect.value = [...deviceSelect.options].some(o => o.value === prev) ? prev : "all";
+    if (inputs.length) {
+      setStatus("on", inputs.length === 1 ? `Connected: ${inputs[0].name}` : `${inputs.length} MIDI inputs connected`);
+      $("banner").classList.remove("show");
+    } else {
+      setStatus("wait", "No MIDI keyboard found");
+      showBanner("🔌 <b>No MIDI keyboard detected yet.</b> Plug one in and it'll show up automatically. Meanwhile you can click the keys below.");
+    }
+  }
+
+  async function initMIDI() {
+    if (!navigator.requestMIDIAccess) {
+      setStatus("off", "Web MIDI not supported");
+      showBanner("😢 <b>This browser doesn't support the Web MIDI API.</b> Open this page in <b>Chrome</b>, <b>Edge</b> or <b>Opera</b> on a computer to use a real keyboard. You can still click the on-screen keys to try it out.");
+      return;
+    }
+    if (!window.isSecureContext) {
+      showBanner("🔒 <b>Web MIDI needs a secure page.</b> Serve this over https (Netlify does this for you) or open it from localhost.");
+    }
+    setStatus("wait", "Waiting for MIDI permission…");
+    try {
+      midi = await navigator.requestMIDIAccess({ sysex: false });
+      midi.onstatechange = refreshInputs;
+      refreshInputs();
+    } catch (err) {
+      setStatus("off", "MIDI access blocked");
+      showBanner(`🚫 <b>MIDI access was blocked.</b> Allow MIDI for this site (click the icon at the left of the address bar), then <button id="retryBtn">Try again</button>`);
+      $("retryBtn").onclick = initMIDI;
+    }
+  }
+
+  // ---------- Mouse / touch on the on-screen piano ----------
+  let mouseNote = null;
+  piano.addEventListener("pointerdown", e => {
+    const k = e.target.closest(".key");
+    if (!k) return;
+    e.preventDefault();
+    mouseNote = Number(k.dataset.note);
+    noteOn(mouseNote, e.shiftKey ? 120 : 90);
+  });
+  window.addEventListener("pointerup", () => {
+    if (mouseNote !== null) { noteOff(mouseNote); mouseNote = null; }
+  });
+
+  // ---------- Controls ----------
+  layoutSelect.addEventListener("change", () => {
+    layoutId = layoutSelect.value;
+    localStorage.setItem("midiType.layout", layoutId);
+    applyLayout();
+  });
+  $("shuffleBtn").addEventListener("click", reshuffle);
+  $("capsLoud").addEventListener("change", updateCapsIndicator);
+  $("clearBtn").addEventListener("click", () => { setText("", 0); out.focus(); });
+  $("copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(out.value);
+    } catch (_) {
+      out.select(); document.execCommand("copy");
+    }
+    $("copyBtn").textContent = "✅ Copied";
+    setTimeout(() => $("copyBtn").textContent = "📋 Copy", 1200);
+  });
+  out.addEventListener("input", updateCount);
+
+  localStorage.setItem("midiType.seed", seed);
+  buildPiano();
+  applyLayout();
+  updateCount();
+  initMIDI();
+})();
+</script>
+</body>
+</html>
